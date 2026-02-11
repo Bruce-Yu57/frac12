@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>國小分數加減大挑戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 防止 iPad 上的橡皮筋滾動效果，讓畫布更好寫 */
+        body {
+            overscroll-behavior: none;
+            touch-action: none;
+        }
+        
+        /* 分數顯示樣式 */
+        .fraction {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 0 0.5rem;
+        }
+        .fraction .numerator {
+            border-bottom: 2px solid currentColor;
+            padding: 0 4px;
+            width: 100%;
+            text-align: center;
+        }
+        .fraction .denominator {
+            padding: 0 4px;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* 詳解步驟中的分數樣式 (較小) */
+        .fraction-sm {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            font-size: 1rem;
+            margin: 0 0.2rem;
+        }
+        .fraction-sm .numerator {
+            border-bottom: 1px solid currentColor;
+            padding: 0 2px;
+            width: 100%;
+            text-align: center;
+        }
+        
+        /* 運算符號垂直置中 */
+        .operator {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 0 0.5rem;
+            display: inline-flex;
+            align-items: center;
+            height: 100%;
+        }
+
+        /* 畫布游標 */
+        canvas {
+            cursor: crosshair;
+            touch-action: none; /* 關鍵：禁止畫布上的瀏覽器預設觸控行為 */
+        }
+
+        /* 隱藏 Input Number 的箭頭 */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="bg-blue-50 h-screen w-screen flex flex-col overflow-hidden font-sans">
+
+    <!-- 標題列 -->
+    <header class="bg-indigo-600 text-white p-3 flex justify-between items-center shadow-md z-10 shrink-0">
+        <div class="flex items-center gap-4">
+            <h1 class="text-xl md:text-2xl font-bold">🎓 分數加減練習</h1>
+            <div class="bg-white/20 px-3 py-1 rounded-full font-mono text-yellow-300 font-bold border border-yellow-300/50">
+                得分: <span id="score-display">0</span>
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="changeLevel(1)" id="btn-lvl1" class="px-3 py-1 rounded bg-indigo-800 border border-white opacity-100 hover:bg-indigo-700 transition text-sm md:text-base">L1 同分母</button>
+            <button onclick="changeLevel(2)" id="btn-lvl2" class="px-3 py-1 rounded bg-indigo-500 opacity-70 hover:bg-indigo-700 transition text-sm md:text-base">L2 異分母</button>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- 左側：題目與互動區 -->
+        <div class="w-full md:w-5/12 p-4 flex flex-col gap-4 overflow-y-auto bg-white border-r border-gray-200 shadow-inner">
+            
+            <!-- 題目卡片 -->
+            <div class="bg-blue-100 p-6 rounded-2xl border-2 border-blue-200 flex justify-center items-center min-h-[120px] relative">
+                <!-- 答對時的印章效果 -->
+                <div id="stamp-correct" class="hidden absolute top-1 right-2 transform rotate-12 border-4 border-red-500 text-red-500 font-bold text-2xl p-1 rounded opacity-80 z-10">
+                    Excellent!
+                </div>
+                <div id="question-container" class="flex items-center text-gray-800">
+                    <!-- 動態生成題目 -->
+                    <span class="text-gray-400">載入中...</span>
+                </div>
+            </div>
+
+            <!-- 作答區 -->
+            <div class="flex flex-col items-center gap-4 mt-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl font-bold text-gray-700">答案 = </span>
+                    <div class="fraction">
+                        <input type="number" id="ans-num" class="numerator w-16 h-12 text-center bg-gray-50 border-2 border-gray-300 rounded focus:border-indigo-500 focus:outline-none text-xl" placeholder="分子">
+                        <input type="number" id="ans-den" class="denominator w-16 h-12 text-center bg-gray-50 border-2 border-gray-300 rounded focus:border-indigo-500 focus:outline-none text-xl" placeholder="分母">
+                    </div>
+                </div>
+
+                <div class="flex flex-col w-full gap-2">
+                    <div class="flex gap-4 w-full">
+                        <button id="btn-check" onclick="checkAnswer()" class="flex-1 bg-green-500 hover:bg-green-600 text-white text-lg font-bold py-3 px-6 rounded-xl shadow-lg transition transform active:scale-95">
+                            檢查答案
+                        </button>
+                        <button id="btn-next" onclick="nextQuestion()" class="hidden flex-1 bg-blue-500 hover:bg-blue-600 text-white text-lg font-bold py-3 px-6 rounded-xl shadow-lg transition transform active:scale-95">
+                            下一題 ➡️
+                        </button>
+                    </div>
+                    
+                    <button id="btn-solution" onclick="showSolution()" class="hidden w-full bg-yellow-100 hover:bg-yellow-200 text-yellow-800 border border-yellow-300 font-bold py-2 px-4 rounded-xl transition">
+                        💡 看參考詳解
+                    </button>
+                </div>
+            </div>
+
+            <!-- 訊息回饋區 -->
+            <div id="message-box" class="hidden p-4 rounded-xl text-center text-lg font-bold">
+                <!-- Javascript 控制內容 -->
+            </div>
+
+            <!-- 詳解顯示區 -->
+            <div id="solution-box" class="hidden bg-gray-50 border border-gray-200 rounded-xl p-4 text-left">
+                <h3 class="font-bold text-gray-600 border-b pb-2 mb-2">📝 參考詳解：</h3>
+                <div id="solution-content" class="text-gray-700 leading-loose"></div>
+            </div>
+
+            <!-- 說明文字 -->
+            <div class="mt-auto text-sm text-gray-500 bg-gray-50 p-3 rounded border border-gray-200">
+                <p>💡 <span id="level-desc">Level 1: 分母相同，只需要將分子相加減。</span></p>
+                <p>✏️ 右邊(或下方)是計算紙，可以在上面手寫計算過程喔！</p>
+            </div>
+        </div>
+
+        <!-- 右側：手寫計算板 -->
+        <div class="w-full md:w-7/12 relative bg-gray-50 cursor-crosshair flex flex-col">
+            <div class="absolute top-2 left-2 z-10 bg-white/80 backdrop-blur px-2 py-1 rounded text-xs text-gray-500 font-bold pointer-events-none select-none">
+                ✍️ 計算草稿區
+            </div>
+            <div class="absolute top-2 right-2 z-10">
+                <button onclick="clearCanvas()" class="bg-red-100 hover:bg-red-200 text-red-600 border border-red-200 px-3 py-1 rounded shadow text-sm font-bold transition">
+                    清除畫布
+                </button>
+            </div>
+            <canvas id="sketchpad" class="w-full h-full block touch-none"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // --- 變數設定 ---
+        let currentLevel = 1;
+        let score = 0;
+        let isFirstTry = true; // 紀錄是否為第一次嘗試回答
+        let qData = {}; // 儲存當前題目的數值
+        
+        // --- 初始化 ---
+        window.onload = function() {
+            resizeCanvas();
+            generateQuestion();
+            
+            // 監聽視窗大小改變以調整畫布
+            window.addEventListener('resize', resizeCanvas);
+        };
+
+        // --- 遊戲邏輯 ---
+
+        function changeLevel(lvl) {
+            currentLevel = lvl;
+            // 更新按鈕樣式
+            const btn1 = document.getElementById('btn-lvl1');
+            const btn2 = document.getElementById('btn-lvl2');
+            const desc = document.getElementById('level-desc');
+            
+            if(lvl === 1) {
+                btn1.classList.remove('opacity-70', 'bg-indigo-500');
+                btn1.classList.add('opacity-100', 'bg-indigo-800', 'border-white');
+                btn2.classList.add('opacity-70', 'bg-indigo-500');
+                btn2.classList.remove('opacity-100', 'bg-indigo-800', 'border-white');
+                desc.textContent = "Level 1: 分母相同，只需要將分子相加減。";
+            } else {
+                btn2.classList.remove('opacity-70', 'bg-indigo-500');
+                btn2.classList.add('opacity-100', 'bg-indigo-800', 'border-white');
+                btn1.classList.add('opacity-70', 'bg-indigo-500');
+                btn1.classList.remove('opacity-100', 'bg-indigo-800', 'border-white');
+                desc.textContent = "Level 2: 分母不同，請先通分再計算。";
+            }
+            generateQuestion();
+        }
+
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // 求最大公因數 (GCD)
+        function gcd(a, b) {
+            return b === 0 ? a : gcd(b, a % b);
+        }
+
+        // 求最小公倍數 (LCM)
+        function lcm(a, b) {
+            return (a * b) / gcd(a, b);
+        }
+
+        function nextQuestion() {
+            generateQuestion();
+        }
+
+        // 生成題目
+        function generateQuestion() {
+            // 重置狀態
+            isFirstTry = true;
+            document.getElementById('ans-num').value = '';
+            document.getElementById('ans-den').value = '';
+            document.getElementById('ans-num').disabled = false;
+            document.getElementById('ans-den').disabled = false;
+            
+            // UI 重置
+            document.getElementById('message-box').classList.add('hidden');
+            document.getElementById('solution-box').classList.add('hidden');
+            document.getElementById('stamp-correct').classList.add('hidden');
+            document.getElementById('btn-check').classList.remove('hidden');
+            document.getElementById('btn-next').classList.add('hidden');
+            document.getElementById('btn-solution').classList.add('hidden');
+
+            let den1, den2, num1, num2, operator;
+            const ops = ['+', '-'];
+            operator = ops[getRandomInt(0, 1)];
+
+            if (currentLevel === 1) {
+                // 同分母
+                den1 = getRandomInt(3, 12);
+                den2 = den1;
+                num1 = getRandomInt(1, den1 * 2); 
+                num2 = getRandomInt(1, den1 * 2);
+            } else {
+                // 異分母
+                const dens = [2, 3, 4, 5, 6, 8, 9, 10, 12];
+                den1 = dens[getRandomInt(0, dens.length - 1)];
+                do {
+                    den2 = dens[getRandomInt(0, dens.length - 1)];
+                } while (den1 === den2); // 確保分母不同
+
+                num1 = getRandomInt(1, 5); 
+                num2 = getRandomInt(1, 5);
+            }
+
+            // 如果是減法，確保 num1/den1 >= num2/den2
+            if (operator === '-') {
+                const val1 = num1 / den1;
+                const val2 = num2 / den2;
+                if (val1 < val2) {
+                    [num1, num2] = [num2, num1];
+                    [den1, den2] = [den2, den1];
+                }
+            }
+
+            // 存入全域變數
+            qData = { num1, den1, num2, den2, operator };
+
+            // 渲染 HTML
+            const html = `
+                <div class="fraction">
+                    <span class="numerator">${num1}</span>
+                    <span class="denominator">${den1}</span>
+                </div>
+                <div class="operator">${operator}</div>
+                <div class="fraction">
+                    <span class="numerator">${num2}</span>
+                    <span class="denominator">${den2}</span>
+                </div>
+                <div class="operator">=</div>
+            `;
+            document.getElementById('question-container').innerHTML = html;
+        }
+
+        function checkAnswer() {
+            const userNumStr = document.getElementById('ans-num').value;
+            const userDenStr = document.getElementById('ans-den').value;
+            const msgBox = document.getElementById('message-box');
+
+            if (userNumStr === '' || userDenStr === '') {
+                alert("請輸入分子和分母喔！");
+                return;
+            }
+
+            const userNum = parseInt(userNumStr);
+            const userDen = parseInt(userDenStr);
+
+            if (userDen === 0) {
+                alert("分母不能為 0 喔！");
+                return;
+            }
+
+            // --- 計算正確答案邏輯 ---
+            // 這裡我們直接計算最原始的通分結果，用於比對 (交叉相乘法)
+            const checkCommonDen = qData.den1 * qData.den2;
+            const checkNum1 = qData.num1 * qData.den2;
+            const checkNum2 = qData.num2 * qData.den1;
+            
+            let checkResultNum;
+            if (qData.operator === '+') {
+                checkResultNum = checkNum1 + checkNum2;
+            } else {
+                checkResultNum = checkNum1 - checkNum2;
+            }
+            
+            // 交叉相乘比對： UserNum / UserDen == checkResultNum / checkCommonDen
+            const isCorrect = (userNum * checkCommonDen) === (userDen * checkResultNum);
+
+            msgBox.classList.remove('hidden');
+            
+            if (isCorrect) {
+                // --- 答對 ---
+                document.getElementById('btn-check').classList.add('hidden'); // 隱藏檢查按鈕
+                document.getElementById('btn-next').classList.remove('hidden'); // 顯示下一題
+                document.getElementById('btn-solution').classList.add('hidden'); // 隱藏詳解
+                document.getElementById('stamp-correct').classList.remove('hidden'); // 顯示印章
+                
+                // 鎖定輸入框
+                document.getElementById('ans-num').disabled = true;
+                document.getElementById('ans-den').disabled = true;
+
+                // 加分邏輯
+                let scoreAdd = 0;
+                if (isFirstTry) {
+                    scoreAdd = 10;
+                    msgBox.className = "p-4 rounded-xl text-center text-lg font-bold bg-green-100 text-green-700 border-2 border-green-300";
+                    msgBox.innerHTML = `🎉 太棒了！一次就答對！ (+10分)`;
+                } else {
+                    scoreAdd = 5;
+                    msgBox.className = "p-4 rounded-xl text-center text-lg font-bold bg-blue-100 text-blue-700 border-2 border-blue-300";
+                    msgBox.innerHTML = `✅ 答對了！很棒喔！ (+5分)`;
+                }
+                
+                score += scoreAdd;
+                document.getElementById('score-display').innerText = score;
+
+                // 檢查是否最簡 (僅作為提示)
+                const commonDivisor = gcd(checkResultNum, checkCommonDen);
+                const simpNum = checkResultNum / commonDivisor;
+                const simpDen = checkCommonDen / commonDivisor;
+                const isSimplified = (userNum === simpNum && userDen === simpDen);
+
+                if (!isSimplified) {
+                    msgBox.innerHTML += `<br><span class="text-sm text-gray-600">💡 記得化簡會更好喔！最簡分數是 ${simpNum}/${simpDen}</span>`;
+                }
+
+            } else {
+                // --- 答錯 ---
+                isFirstTry = false; // 標記已答錯過
+                msgBox.className = "p-4 rounded-xl text-center text-lg font-bold bg-red-100 text-red-700 border-2 border-red-300";
+                msgBox.innerHTML = "❌ 答案不太對喔，再試試看！";
+                
+                // 顯示詳解按鈕
+                document.getElementById('btn-solution').classList.remove('hidden');
+            }
+        }
+
+        function showSolution() {
+            const solutionBox = document.getElementById('solution-box');
+            const content = document.getElementById('solution-content');
+            
+            // 準備數據
+            const { num1, den1, num2, den2, operator } = qData;
+            
+            let html = "";
+            let finalNum, finalDen;
+
+            if (den1 === den2) {
+                // 同分母詳解
+                html += `1. 分母相同，直接計算分子：${num1} ${operator} ${num2}<br>`;
+                let resNum = (operator === '+') ? num1 + num2 : num1 - num2;
+                html += `2. 答案為：<div class="fraction-sm"><span class="numerator">${resNum}</span><span class="denominator">${den1}</span></div><br>`;
+                finalNum = resNum;
+                finalDen = den1;
+            } else {
+                // 異分母詳解
+                const commonDen = lcm(den1, den2);
+                const mul1 = commonDen / den1;
+                const mul2 = commonDen / den2;
+                const newNum1 = num1 * mul1;
+                const newNum2 = num2 * mul2;
+
+                html += `1. 找出分母 ${den1} 和 ${den2} 的最小公倍數作為公分母：<strong>${commonDen}</strong><br>`;
+                html += `2. 通分：<br>`;
+                html += `&nbsp;&nbsp;&nbsp; <div class="fraction-sm"><span class="numerator">${num1}</span><span class="denominator">${den1}</span></div> 變成 <div class="fraction-sm"><span class="numerator">${num1}×${mul1}</span><span class="denominator">${den1}×${mul1}</span></div> = <div class="fraction-sm"><span class="numerator">${newNum1}</span><span class="denominator">${commonDen}</span></div><br>`;
+                html += `&nbsp;&nbsp;&nbsp; <div class="fraction-sm"><span class="numerator">${num2}</span><span class="denominator">${den2}</span></div> 變成 <div class="fraction-sm"><span class="numerator">${num2}×${mul2}</span><span class="denominator">${den2}×${mul2}</span></div> = <div class="fraction-sm"><span class="numerator">${newNum2}</span><span class="denominator">${commonDen}</span></div><br>`;
+                
+                let resNum = (operator === '+') ? newNum1 + newNum2 : newNum1 - newNum2;
+                html += `3. 計算分子：${newNum1} ${operator} ${newNum2} = ${resNum}<br>`;
+                html += `4. 答案為：<div class="fraction-sm"><span class="numerator">${resNum}</span><span class="denominator">${commonDen}</span></div><br>`;
+                
+                finalNum = resNum;
+                finalDen = commonDen;
+            }
+
+            // 化簡步驟
+            const commonDivisor = gcd(finalNum, finalDen);
+            if (commonDivisor > 1) {
+                html += `5. 化簡：分子分母同除以 ${commonDivisor}<br>`;
+                html += `&nbsp;&nbsp;&nbsp; 最簡分數為：<div class="fraction-sm"><span class="numerator">${finalNum / commonDivisor}</span><span class="denominator">${finalDen / commonDivisor}</span></div>`;
+            } else {
+                html += `5. 這個答案已經是最簡分數囉！`;
+            }
+
+            content.innerHTML = html;
+            solutionBox.classList.remove('hidden');
+            // 自動捲動到詳解
+            solutionBox.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // --- 畫布功能 (Canvas) ---
+        const canvas = document.getElementById('sketchpad');
+        const ctx = canvas.getContext('2d');
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        function resizeCanvas() {
+            // 獲取父容器大小
+            const parent = canvas.parentElement;
+            canvas.width = parent.clientWidth;
+            canvas.height = parent.clientHeight;
+            setContextStyles();
+        }
+
+        function setContextStyles() {
+            ctx.strokeStyle = '#374151'; // 灰色
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 3;
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const pos = getPos(e);
+            lastX = pos.x;
+            lastY = pos.y;
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            if(e.type.includes('touch')) {
+                e.preventDefault(); 
+            }
+            const pos = getPos(e);
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+            lastX = pos.x;
+            lastY = pos.y;
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+
+        canvas.addEventListener('touchstart', startDrawing, { passive: false });
+        canvas.addEventListener('touchmove', draw, { passive: false });
+        canvas.addEventListener('touchend', stopDrawing);
+
+    </script>
+</body>
+</html>
